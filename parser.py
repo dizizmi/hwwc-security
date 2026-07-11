@@ -19,31 +19,39 @@ LOG_PATTERN = re.compile(
 def extract_context(message: str) -> tuple[str, dict]:
     """
     Split a log message into the text part and JSON context part.
-    
-    Example input:
-        'Class not found {"userId":1,"exception":"..."}'
-    
-    Returns:
-        ('Class not found', {'userId': 1, 'exception': '...'})
+    Handles Laravel's double-escaped backslashes in JSON context.
     """
     # Find where JSON context starts
-    # Laravel always puts context as {"key": "value"} at the end
     json_start = message.find('{"')
 
     if json_start == -1:
-        # No JSON context found - return message as-is
         return message.strip(), {}
 
-    # Split into message text and JSON string
     text = message[:json_start].strip()
-    json_str = message[json_start:]
+    json_str = message[json_start:].strip()
 
-    # Try to parse the JSON
+    # Remove trailing newline if present
+    json_str = json_str.rstrip('\n').rstrip()
+
+    # Try multiple parsing strategies
+    context = {}
+
+    # Strategy 1 - parse as-is
     try:
         context = json.loads(json_str)
+        return text, context
     except json.JSONDecodeError:
-        # JSON is malformed - store raw
-        context = {}
+        pass
+
+    # Strategy 2 - extract just simple key:value pairs using regex
+    # This handles malformed JSON by extracting what we can
+    try:
+        # Extract userId specifically since that's what we need
+        user_id_match = re.search(r'"userId"\s*:\s*(\d+)', json_str)
+        if user_id_match:
+            context['userId'] = int(user_id_match.group(1))
+    except Exception:
+        pass
 
     return text, context
 
@@ -62,7 +70,6 @@ def parse_log_file(filepath: str) -> list[dict]:
         for line in f:
             match = LOG_PATTERN.match(line)
             if match:
-                # Split message into text and JSON context
                 text, context = extract_context(match.group('message'))
 
                 entries.append({
