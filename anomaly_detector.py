@@ -204,3 +204,25 @@ if __name__ == '__main__':
     user_patterns = detect_user_error_patterns(entries)
 
     print_report(repeated, bursts, user_patterns)
+
+def save_report(
+    repeated: list[dict],
+    bursts: list[dict],
+    user_patterns: list[dict],
+    output_file: str = 'reports/security_report.txt'
+) -> None:
+    """Save the security report to a text file."""
+    import sys
+    from pathlib import Path
+
+    # Make sure reports folder exists
+    Path('reports').mkdir(exist_ok=True)
+
+    # Redirect stdout to file while printing report
+    original_stdout = sys.stdout
+    with open(output_file, 'w') as f:
+        sys.stdout = f
+        print_report(repeated, bursts, user_patterns)
+    sys.stdout = original_stdout
+
+    print(f"\nReport saved to {output_file}")
